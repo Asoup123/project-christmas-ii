@@ -139,3 +139,7 @@ body.prologue-playing{overflow:hidden}
 #assignmentDescription,#assignmentNote{white-space:pre-line}#replayChapterTwo{font-size:12px}
 
 #replayChapterThree{font-size:12px}
+
+.task-editor{padding:1rem 0;border-bottom:1px solid #ffffff20}.task-editor h3{margin:0 0 .75rem}.task-editor label{display:block;margin:.65rem 0}.task-editor input,.task-editor textarea{width:100%}.mission-title{font-size:1.45rem;margin:.8rem 0 .3rem;color:#c9e8aa}
+
+.test-controls{border-top:1px solid var(--line);margin-top:1.4rem;padding-top:1.2rem}.test-badge{color:#ffe5a1;border:1px solid #a88747;background:#332a16;padding:.6rem .8rem;margin-bottom:1rem;font-weight:700;letter-spacing:.07em}#missionTest{max-height:85dvh;overflow:auto}#testSelect{display:block;width:100%;margin:.5rem 0 1rem;padding:.7rem;background:#0d1512;color:var(--text);border:1px solid #415347;font:inherit}#testResult{margin:1rem 0}#testError:empty{display:none}#missionTest .actions{flex-wrap:wrap}

@@ -31,6 +31,7 @@ async function loadPhoto(img,path){
   }catch{img.alt='照片載入失敗，請按更新狀態重試';}
 }
 function image(gift,className=''){const img=document.createElement('img');img.alt='包裝好的匿名禮物照片';img.className=className;loadPhoto(img,gift.image);return img;}
+function splitMission(value){const raw=String(value??'');const match=raw.match(/^【密令標題】([^\r\n]+)\r?\n([\s\S]*)$/);return match?{title:match[1],content:match[2]}:{title:'',content:raw};}
 function node(tag,text,className){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(className)e.className=className;return e;}
 function card(gift,{admin=false}={}){
   const article=node('article',undefined,'card');const fileTag=node('div','CLASSIFIED FILE / '+gift.id.slice(-4).toUpperCase(),'giftFileTag');article.append(fileTag,image(gift));const body=node('div',undefined,'cardBody');
@@ -67,8 +68,8 @@ function render(fillForms=false){
   const fourthAccepted=window.Prologue?.hasFourthInstruction?.(user.$id)??true;
   $('replayChapterFour').hidden=!state.choice;
   $('locked').hidden=!state.choice||!fourthAccepted;
-  if(state.choice&&fourthAccepted){$('missionNumber').textContent=`密令 ${state.choice.number} / 行動內容`;$('missionContent').textContent=state.choice.content;$('lockedGift').replaceChildren(card(state.gifts.find(g=>g.id===state.choice.giftId)));}
-  if(!state.choice||!fourthAccepted){$('missionNumber').textContent='';$('missionContent').textContent='';$('lockedGift').replaceChildren();}
+  if(state.choice&&fourthAccepted){$('missionNumber').textContent=`密令 ${state.choice.number} / 行動內容`;const mission=splitMission(state.choice.content);$('missionTitle').textContent=mission.title;$('missionTitle').hidden=!mission.title;$('missionContent').textContent=mission.content;$('lockedGift').replaceChildren(card(state.gifts.find(g=>g.id===state.choice.giftId)));}
+  if(!state.choice||!fourthAccepted){$('missionTitle').hidden=true;$('missionTitle').textContent='';$('missionNumber').textContent='';$('missionContent').textContent='';$('lockedGift').replaceChildren();}
   $('adminTab').hidden=!state.isAdmin;
   window.Prologue?.update(user,state,()=>render(false));
   if(!state.isAdmin){$('adminView').hidden=true;return;}
@@ -76,8 +77,12 @@ function render(fillForms=false){
   $('counts').replaceChildren(...[`成員 ${a.members.length}/12`,`禮物 ${submitted}/12`,`任務 ${drawn}/12`,`鎖定 ${locked}/12`].map(t=>node('span',t)));
   $('openDraw').disabled=!prepare||a.members.length!==12||submitted!==12||a.tasks.length!==12;
   $('publish').disabled=phase!=='drawing'||drawn!==12;
-  if(!$('taskInputs').children.length){for(let i=1;i<=12;i++){const label=node('label',`密令 ${String(i).padStart(2,'0')}`),area=node('textarea');area.id=`task${i}`;area.required=true;area.maxLength=2000;label.append(area);$('taskInputs').append(label);}}
-  for(let i=1;i<=12;i++){const field=$(`task${i}`);field.disabled=!prepare;if(fillForms)field.value=a.tasks.find(t=>t.number===i)?.content??'';}$('saveTasks').disabled=!prepare;
+  if(!$('taskInputs').children.length){for(let i=1;i<=12;i++){
+    const group=node('div',undefined,'task-editor'),heading=node('h3',`密令 ${String(i).padStart(2,'0')}`),titleLabel=node('label','密令標題'),title=node('input'),contentLabel=node('label','任務內容'),area=node('textarea');
+    title.id=`taskTitle${i}`;title.type='text';title.maxLength=80;title.required=true;title.placeholder='例如：尋找聖誕小精靈';
+    area.id=`task${i}`;area.required=true;area.maxLength=2000;titleLabel.append(title);contentLabel.append(area);group.append(heading,titleLabel,contentLabel);$('taskInputs').append(group);
+  }}
+  for(let i=1;i<=12;i++){const field=$(`task${i}`),title=$(`taskTitle${i}`);field.disabled=title.disabled=!prepare;if(fillForms){const mission=splitMission(a.tasks.find(t=>t.number===i)?.content);title.value=mission.title;field.value=mission.content;}}$('saveTasks').disabled=!prepare;
   const giftMap=new Map(a.gifts.map((g,i)=>[g.id,`禮物 ${i+1}（${g.owner}）`]));
   $('members').replaceChildren(...a.members.map(m=>{const tr=node('tr');[m.account?`${m.label||m.id}（${m.account}）`:m.label||m.id,m.giftId?'已登錄':'未登錄',m.draw?`任務 ${m.draw}`:'未抽取',m.choice?giftMap.get(m.choice):'未鎖定'].forEach(t=>tr.append(node('td',t)));return tr;}));
   $('adminGifts').replaceChildren(...a.gifts.map(g=>card(g,{admin:true})));
@@ -160,7 +165,7 @@ $('giftForm').addEventListener('submit',e=>{e.preventDefault();action(async()=>{
   await api('gift',{...(photoData?{image:photoData}:{}),hints:[1,2,3].map(i=>$(`hint${i}`).value.trim())});photoData=null;$('photo').value='';clearImages();await refresh();notice('情報提交成功。影像與三個線索已封存。');
 });});
 $('drawButton').addEventListener('click',()=>action(async()=>{await api('draw',{});await refresh();notice('密令抽取完成。請保守祕密，內容持續封存。');window.AgentFX?.reveal('MISSION ASSIGNED','密令配發完畢 · 內容保持機密');}));
-$('tasksForm').addEventListener('submit',e=>{e.preventDefault();action(async()=>{await api('admin/tasks',{tasks:Array.from({length:12},(_,i)=>$(`task${i+1}`).value.trim())});await refresh();notice('十二道密令已封存，等待指揮官下達抽取指令。');});});
+$('tasksForm').addEventListener('submit',e=>{e.preventDefault();action(async()=>{await api('admin/tasks',{tasks:Array.from({length:12},(_,i)=>{const title=$(`taskTitle${i+1}`).value.trim(),content=$(`task${i+1}`).value.trim();if(!title||!content)throw new Error(`請填寫密令 ${i+1} 的標題與內容`);const packed=`【密令標題】${title}\n${content}`;if(packed.length>2000)throw new Error(`密令 ${i+1} 標題與內容合計過長（含格式上限 2000 字元）`);return packed;})});await refresh();notice('十二道密令已封存，等待指揮官下達抽取指令。');});});
 $('openDraw').addEventListener('click',()=>{if(confirm('確定開放抽任務？開放後，禮物資料與任務內容將不能修改。'))action(async()=>{await api('admin/open',{});await refresh();notice('指令已下達，特務可以開始抽取密令。');});});
 $('publish').addEventListener('click',()=>{if(confirm('確定公開全部禮物的照片與提示詞，並開放鎖定選擇？'))action(async()=>{await api('admin/publish',{});await refresh();notice('封鎖已解除，匿名情報庫開放查閱。');});});
 async function init(){
@@ -175,3 +180,48 @@ async function init(){
   }catch(error){notice(error.message,true);}
 }
 init();
+
+// Preview is deliberately local-only: no API calls, storage writes or game state changes.
+let testMissionNumber=null;
+function readTestMission(number){
+  return {title:$(`taskTitle${number}`).value.trim(),content:$(`task${number}`).value.trim()};
+}
+function showTestMission(number){
+  if(!state?.isAdmin)return;
+  const mission=readTestMission(number);
+  $('testSealed').hidden=true;
+  $('testNumber').textContent=`密令 ${number} / 行動內容`;
+  $('testTitle').textContent=mission.title;
+  $('testTitle').hidden=!mission.title;
+  $('testContent').textContent=mission.content;
+  $('testError').textContent=(!mission.title||!mission.content)?'此密令尚未填寫完整。':'';
+  $('testResult').hidden=false;
+}
+function randomTestMission(){
+  if(!state?.isAdmin)return;
+  const available=Array.from({length:12},(_,i)=>i+1).filter(n=>{const m=readTestMission(n);return m.title&&m.content;});
+  $('testSelectLabel').hidden=true;
+  $('testResult').hidden=true;
+  $('testSealed').hidden=true;
+  testMissionNumber=null;
+  $('testError').textContent='';
+  if(!available.length){$('testError').textContent='請先填寫至少一道完整密令，無須儲存。';return;}
+  testMissionNumber=available[Math.floor(Math.random()*available.length)];
+  $('testSeal').textContent=`任務 ${testMissionNumber} · 密令封存中`;
+  $('testSealed').hidden=false;
+}
+function openMissionTest(random){
+  if(!state?.isAdmin||$('adminView').hidden)return;
+  const select=$('testSelect');
+  select.replaceChildren(...Array.from({length:12},(_,i)=>{const opt=node('option',`密令 ${String(i+1).padStart(2,'0')}`);opt.value=String(i+1);return opt;}));
+  $('testSelectLabel').hidden=random;
+  if(random)randomTestMission();else showTestMission(1);
+  $('missionTest').showModal();
+}
+$('previewMission').addEventListener('click',()=>openMissionTest(false));
+$('randomMission').addEventListener('click',()=>openMissionTest(true));
+$('testSelect').addEventListener('change',()=>showTestMission(Number($('testSelect').value)));
+$('testReveal').addEventListener('click',()=>{if(testMissionNumber!==null)showTestMission(testMissionNumber);});
+$('testAgain').addEventListener('click',randomTestMission);
+$('testClose').addEventListener('click',()=>$('missionTest').close());
+$('missionTest').addEventListener('close',()=>{testMissionNumber=null;for(const id of ['testTitle','testContent','testNumber','testSeal','testError'])$(id).textContent='';$('testResult').hidden=true;$('testSealed').hidden=true;});
