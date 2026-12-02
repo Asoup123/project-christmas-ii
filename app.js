@@ -46,22 +46,29 @@ function render(fillForms=false){
   $('who').textContent=`${user.name||'活動成員'}${state.isAdmin?' · 管理員':''}`;
   const phase=state.phase,prepare=phase==='prepare',published=phase==='published';
   // Reveal each dossier only after this member finishes its prerequisite.
-  const stage=state.choice||state.draw?2:state.ownGift?1:0;
+  const confirmed=!!state.draw&&(state.drawConfirmed??true);
+  const stage=state.choice||confirmed?2:state.ownGift?1:0;
   const secondAccepted=stage>=2||(window.Prologue?.hasSecondInstruction(user.$id)??true);
   $('drawTaskPanel').hidden=stage<1||!secondAccepted;
   $('replayChapterTwo').hidden=!state.ownGift;
   const thirdAccepted=!!state.choice||(window.Prologue?.hasThirdInstruction?.(user.$id)??true);
   $('giftGallery').hidden=stage<2||!thirdAccepted;
-  $('replayChapterThree').hidden=!state.draw;
-  $('phaseText').textContent=stage===0?'第一項指令｜準備包裝完成的禮物，上傳照片並留下三個提示詞。':stage===1?(prepare?'情報已提交｜下一項指令已送達，等待指揮官開放密令抽取。':'第二項指令｜抽取禮物專屬密令，將編號放在自己的禮物上。'):published?'匿名情報已解封｜選定禮物並確認接收，揭曉你的秘密任務。':'密令已配發｜保持身分隱密，等待指揮官公開匿名情報。';
+  $('replayChapterThree').hidden=!confirmed;
+  $('phaseText').textContent=stage===0?'第一項指令｜準備包裝完成的禮物，上傳照片並留下三個提示詞。':stage===1?(prepare?'情報已提交｜下一項指令已送達，等待指揮官開放密令抽取。':'第二項指令｜抽取禮物專屬密令，確認後將編號貼在自己的禮物上。'):published?'匿名情報已解封｜選定禮物並確認接收，揭曉你的秘密任務。':'密令已配發｜保持身分隱密，等待指揮官公開匿名情報。';
   ['step1','step2','step3'].forEach((id,i)=>{const visibleStage=stage===1&&!secondAccepted?0:stage===2&&!thirdAccepted?1:stage;$(id).hidden=i>visibleStage;$(id).classList.toggle('active',i===visibleStage);});
   $('ownPreview').replaceChildren();if(state.ownGift)$('ownPreview').append(image(state.ownGift,'ownImage'));
   for(const input of $('giftForm').elements)input.disabled=!prepare;
   $('giftNote').textContent=prepare?'抽取開放前可修訂情報。按下提交才會儲存，目前僅本人與指揮官可查閱。':'密令抽取已開放，禮物情報已封存，不能再修改。';
   if(fillForms&&state.ownGift)state.ownGift.hints.forEach((h,i)=>$(`hint${i+1}`).value=h);
-  $('drawStatus').textContent=state.draw?`任務 ${state.draw} · 密令封存中`:'密令尚未配發';
+  const pending=phase==='drawing'&&!!state.draw&&!confirmed;
+  $('drawStatus').textContent=state.draw?`密令 ${formatDraw(state.draw)} · ${confirmed?'已確認':'暫定編號'}`:'密令尚未配發';
+  $('drawButton').hidden=!!state.draw;
   $('drawButton').disabled=phase!=='drawing'||!!state.draw||!state.ownGift;
-  $('drawButton').textContent=state.draw?'密令已配發 · 內容封存':'抽取密令 · 保持封存';
+  $('rerollDraw').hidden=!pending||!state.rerollEligible;
+  $('rerollDraw').disabled=!state.canReroll;
+  $('confirmDraw').hidden=!pending;
+  $('drawNote').hidden=!state.draw;
+  $('drawNote').textContent=confirmed?'請將此編號貼到自己帶來的禮物上。':state.rerollEligible&&!state.canReroll?'這是最後一個號碼，請確認你的密令編號。':'確認後即可把此編號貼在禮物上。';
   $('galleryTitle').textContent=published?(state.choice?'匿名禮物情報庫':'選一份禮物，接下秘密任務。'):'匿名禮物，等待公開。';
   $('galleryNote').textContent=published?(state.choice?'你已鎖定禮物。仍可瀏覽照片與提示詞，但無法更換選擇。':'根據照片與三個提示詞，挑選你喜歡的禮物。不能選自己的禮物；確認鎖定後，才會揭曉任務，且不能更換。'):'禮物情報尚未公開。等指揮官開放後，就能查看大家的照片與三個提示詞，挑選你喜歡的禮物。';
   $('gifts').replaceChildren(...state.gifts.map(g=>card(g)));
@@ -73,8 +80,8 @@ function render(fillForms=false){
   $('adminTab').hidden=!state.isAdmin;
   window.Prologue?.update(user,state,()=>render(false));
   if(!state.isAdmin){$('adminView').hidden=true;return;}
-  const a=state.admin,submitted=a.members.filter(m=>m.giftId).length,drawn=a.members.filter(m=>m.draw).length,locked=a.members.filter(m=>m.choice).length;
-  $('counts').replaceChildren(...[`成員 ${a.members.length}/12`,`禮物 ${submitted}/12`,`任務 ${drawn}/12`,`鎖定 ${locked}/12`].map(t=>node('span',t)));
+  const a=state.admin,submitted=a.members.filter(m=>m.giftId).length,drawn=a.members.filter(m=>m.draw&&(m.drawConfirmed??true)).length,locked=a.members.filter(m=>m.choice).length;
+  $('counts').replaceChildren(...[`成員 ${a.members.length}/12`,`禮物 ${submitted}/12`,`編號已確認 ${drawn}/12`,`鎖定 ${locked}/12`].map(t=>node('span',t)));
   $('openDraw').disabled=!prepare||a.members.length!==12||submitted!==12||a.tasks.length!==12;
   $('publish').disabled=phase!=='drawing'||drawn!==12;
   if(!$('taskInputs').children.length){for(let i=1;i<=12;i++){
@@ -82,10 +89,50 @@ function render(fillForms=false){
     title.id=`taskTitle${i}`;title.type='text';title.maxLength=80;title.required=true;title.placeholder='例如：尋找聖誕小精靈';
     area.id=`task${i}`;area.required=true;area.maxLength=2000;titleLabel.append(title);contentLabel.append(area);group.append(heading,titleLabel,contentLabel);$('taskInputs').append(group);
   }}
-  for(let i=1;i<=12;i++){const field=$(`task${i}`),title=$(`taskTitle${i}`);field.disabled=title.disabled=!prepare;if(fillForms){const mission=splitMission(a.tasks.find(t=>t.number===i)?.content);title.value=mission.title;field.value=mission.content;}}$('saveTasks').disabled=!prepare;
+  for(let i=1;i<=12;i++){const field=$(`task${i}`),title=$(`taskTitle${i}`);field.disabled=title.disabled=!prepare;if(fillForms||!prepare){const mission=splitMission(a.tasks.find(t=>t.number===i)?.content);title.value=mission.title;field.value=mission.content;}}$('saveTasks').disabled=!prepare;
   const giftMap=new Map(a.gifts.map((g,i)=>[g.id,`禮物 ${i+1}（${g.owner}）`]));
-  $('members').replaceChildren(...a.members.map(m=>{const tr=node('tr');[m.account?`${m.label||m.id}（${m.account}）`:m.label||m.id,m.giftId?'已登錄':'未登錄',m.draw?`任務 ${m.draw}`:'未抽取',m.choice?giftMap.get(m.choice):'未鎖定'].forEach(t=>tr.append(node('td',t)));return tr;}));
+  renderAssignmentRows(a, giftMap, prepare);
   $('adminGifts').replaceChildren(...a.gifts.map(g=>card(g,{admin:true})));
+}
+function formatDraw(number){return String(number).padStart(2,'0');}
+function renderAssignmentRows(adminState, giftMap, prepare){
+  $('reserveControls').hidden=!prepare;
+  $('reserveHeader').hidden=!prepare;
+  $('saveReservations').disabled=adminState.tasks.length!==12;
+  const rows=adminState.members.map(member=>{
+    const row=node('tr');
+    const label=member.account?`${member.label||member.id}（${member.account}）`:member.label||member.id;
+    const status=member.draw?`密令 ${formatDraw(member.draw)} · ${(member.drawConfirmed??true)?'已確認':'待確認'}`:
+      member.reserved?`預留 ${formatDraw(member.reserved)} · 未抽取`:'未抽取';
+    row.append(node('td',label),node('td',member.giftId?'已登錄':'未登錄'),node('td',status));
+    const taskCell=node('td','—');
+    const content=member.missionContent??(!member.draw&&member.reserved?adminState.tasks.find(t=>t.number===member.reserved)?.content:null);
+    if(content){
+      const mission=splitMission(content);
+      const details=node('details');
+      details.append(node('summary',mission.title||'查看任務內容'),node('p',mission.content,'assignment-content'));
+      taskCell.replaceChildren(details);
+    }
+    row.append(taskCell);
+    if(prepare){
+      const cell=node('td');
+      const select=node('select');
+      select.dataset.owner=member.id;
+      select.setAttribute('aria-label',`${label}的指定密令`);
+      select.disabled=!member.giftId||adminState.tasks.length!==12;
+      select.append(new Option('隨機抽取',''));
+      for(const task of adminState.tasks){
+        const title=splitMission(task.content).title;
+        select.append(new Option(`${formatDraw(task.number)}${title?` · ${title}`:''}`,task.number));
+      }
+      select.value=member.reserved??'';
+      cell.append(select);
+      row.append(cell);
+    }
+    row.append(node('td',member.choice?giftMap.get(member.choice):'未鎖定'));
+    return row;
+  });
+  $('members').replaceChildren(...rows);
 }
 async function refresh(fill=false){state=await api('state');render(fill);}
 async function confirmGift(giftId){
@@ -165,6 +212,24 @@ $('giftForm').addEventListener('submit',e=>{e.preventDefault();action(async()=>{
   await api('gift',{...(photoData?{image:photoData}:{}),hints:[1,2,3].map(i=>$(`hint${i}`).value.trim())});photoData=null;$('photo').value='';clearImages();await refresh();notice('情報提交成功。影像與三個線索已封存。');
 });});
 $('drawButton').addEventListener('click',()=>action(async()=>{await api('draw',{});await refresh();notice('密令抽取完成。請保守祕密，內容持續封存。');window.AgentFX?.reveal('MISSION ASSIGNED','密令配發完畢 · 內容保持機密');}));
+async function changeDraw(actionName){
+  const result=await api(actionName,{version:state.drawVersion});
+  await refresh();
+  if(result.status==='last')notice('這是最後一個號碼，請確認你的密令編號。');
+  else if(result.status==='stale')notice('密令狀態已更新，請查看目前的編號。');
+  else if(result.status==='confirmed')notice(`密令 ${formatDraw(state.draw)} 已確認，請貼到禮物上。`);
+  else notice(`已換成密令 ${formatDraw(state.draw)}，請確認最終編號。`);
+}
+$('rerollDraw').addEventListener('click',()=>action(()=>changeDraw('draw/reroll')));
+$('confirmDraw').addEventListener('click',()=>action(()=>changeDraw('draw/confirm')));
+$('saveReservations').addEventListener('click',()=>action(async()=>{
+  const reservations=Object.fromEntries([...$('members').querySelectorAll('select[data-owner]')]
+    .filter(select=>!select.disabled&&select.value)
+    .map(select=>[select.dataset.owner,Number(select.value)]));
+  await api('admin/reservations',{reservations});
+  await refresh();
+  notice('指定首抽密令已儲存。');
+}));
 $('tasksForm').addEventListener('submit',e=>{e.preventDefault();action(async()=>{await api('admin/tasks',{tasks:Array.from({length:12},(_,i)=>{const title=$(`taskTitle${i+1}`).value.trim(),content=$(`task${i+1}`).value.trim();if(!title||!content)throw new Error(`請填寫密令 ${i+1} 的標題與內容`);const packed=`【密令標題】${title}\n${content}`;if(packed.length>2000)throw new Error(`密令 ${i+1} 標題與內容合計過長（含格式上限 2000 字元）`);return packed;})});await refresh();notice('十二道密令已封存，等待指揮官下達抽取指令。');});});
 $('openDraw').addEventListener('click',()=>{if(confirm('確定開放抽任務？開放後，禮物資料與任務內容將不能修改。'))action(async()=>{await api('admin/open',{});await refresh();notice('指令已下達，特務可以開始抽取密令。');});});
 $('publish').addEventListener('click',()=>{if(confirm('確定公開全部禮物的照片與提示詞，並開放鎖定選擇？'))action(async()=>{await api('admin/publish',{});await refresh();notice('封鎖已解除，匿名情報庫開放查閱。');});});
