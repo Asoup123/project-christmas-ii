@@ -162,7 +162,7 @@
 ];
   const books={
     prologue:{scenes:prologueScenes,label:'序章',title:'重新集結',tagline:'一封邀請，讓沉寂的行動再次啟動。',ordinal:'第一',number:'01',missionTitle:'準備你的交接物資',description:'準備一份包裝完成的禮物，\n上傳照片，並留下三個提示詞。',note:'別留下你的身分線索。\n完成提交後，等待下一項指令。',target:'giftForm'},
-    chapter2:{scenes:secondScenes,label:'第二章',title:'封存密令',tagline:'情報已入庫。最後一道封印，等待你親手完成。',ordinal:'第二',number:'02',missionTitle:'替禮物封存密令',description:'抽取一個密令編號，\n確認編號後，再將它寫在或貼在自己的禮物包裝上。',note:'你只會看到編號，不會看到密令內容。\n別拆封，也別留下自己的名字。',target:'drawTaskPanel'},
+    chapter2:{scenes:secondScenes,label:'第二章',title:'封存密令',tagline:'情報已入庫。最後一道封印，等待你親手完成。',ordinal:'第二',number:'02',missionTitle:'替禮物封存密令',description:'抽取一個密令編號，\n確認編號後，再將它寫在或貼在自己的禮物包裝上。',note:'你會看到密令編號與星級，內容仍然封存。\n別拆封，也別留下自己的名字。',target:'drawTaskPanel'},
     chapter3:{scenes:thirdScenes,label:'第三章',title:'交接之前',tagline:'禮物已封存。下一個秘密，正等著交到你手上。',ordinal:'第三',number:'03',missionTitle:'選定你的交接目標',description:'匿名情報庫公開後，\n根據照片與三個提示詞，選擇一份禮物並確認接收。',note:'不能選擇自己的禮物。\n確認接收後，密令才會解封，且不能更換目標。',target:'giftGallery'},
     chapter4:{scenes:fourthScenes,label:'第四章',title:'秘密的接收者',tagline:'交接已確認。從這一刻起，你的行動正式開始。',ordinal:'第四',number:'04',missionTitle:'拆閱你的秘密任務',description:'密令已交付，僅限本人閱覽。\n行動時間：現在起，直到今晚拆禮物之前。',note:'把握機會完成任務，保持自然。\n若被猜出任務內容，將接受情報局安排的懲罰。',target:'locked'}
   };

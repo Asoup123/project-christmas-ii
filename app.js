@@ -61,7 +61,7 @@ function render(fillForms=false){
   $('giftNote').textContent=prepare?'抽取開放前可修訂情報。按下提交才會儲存，目前僅本人與指揮官可查閱。':'密令抽取已開放，禮物情報已封存，不能再修改。';
   if(fillForms&&state.ownGift)state.ownGift.hints.forEach((h,i)=>$(`hint${i+1}`).value=h);
   const pending=phase==='drawing'&&!!state.draw&&!confirmed;
-  $('drawStatus').textContent=state.draw?`密令 ${formatDraw(state.draw)} · ${confirmed?'已確認':'暫定編號'}`:'密令尚未配發';
+  $('drawStatus').textContent=state.draw?`密令 ${formatDraw(state.draw)} · ${confirmed?'已確認':'暫定編號'}${formatStars(state.drawStars)}`:'密令尚未配發';
   $('drawButton').hidden=!!state.draw;
   $('drawButton').disabled=phase!=='drawing'||!!state.draw||!state.ownGift;
   $('rerollDraw').hidden=!pending||!state.rerollEligible;
@@ -94,6 +94,7 @@ function render(fillForms=false){
   renderAssignmentRows(a, giftMap, prepare);
   $('adminGifts').replaceChildren(...a.gifts.map(g=>card(g,{admin:true})));
 }
+function formatStars(stars){return Number.isInteger(stars)&&stars>=1&&stars<=5?` · ${'★'.repeat(stars)}${'☆'.repeat(5-stars)}（${stars} 星）`:'';}
 function formatDraw(number){return String(number).padStart(2,'0');}
 function renderAssignmentRows(adminState, giftMap, prepare){
   $('reserveControls').hidden=!prepare;
@@ -104,7 +105,7 @@ function renderAssignmentRows(adminState, giftMap, prepare){
     const label=member.account?`${member.label||member.id}（${member.account}）`:member.label||member.id;
     const status=member.draw?`密令 ${formatDraw(member.draw)} · ${(member.drawConfirmed??true)?'已確認':'待確認'}`:
       member.reserved?`預留 ${formatDraw(member.reserved)} · 未抽取`:'未抽取';
-    row.append(node('td',label),node('td',member.giftId?'已登錄':'未登錄'),node('td',status));
+    row.append(node('td',label),node('td',member.giftId?'已登錄':'未登錄'),node('td',status+formatStars(member.drawStars)));
     const taskCell=node('td','—');
     const content=member.missionContent??(!member.draw&&member.reserved?adminState.tasks.find(t=>t.number===member.reserved)?.content:null);
     if(content){
