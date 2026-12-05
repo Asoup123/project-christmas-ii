@@ -61,7 +61,7 @@ function render(fillForms=false){
   $('giftNote').textContent=prepare?'完成上方資料填寫後，請按「提交」儲存。':'密令抽取已開放，禮物情報已封存，不能再修改。';
   if(fillForms&&state.ownGift)state.ownGift.hints.forEach((h,i)=>$(`hint${i+1}`).value=h);
   const pending=phase==='drawing'&&!!state.draw&&!confirmed;
-  $('drawStatus').textContent=state.draw?`密令 ${formatDraw(state.draw)} · ${confirmed?'已確認':'暫定編號'}${formatStars(state.drawStars)}`:'密令尚未配發';
+  $('drawStatus').textContent=state.draw?`密令 ${formatDraw(state.draw)}${formatStars(state.drawStars)}`:'密令尚未配發';
   $('drawButton').hidden=!!state.draw;
   $('drawButton').disabled=phase!=='drawing'||!!state.draw||!state.ownGift;
   $('rerollDraw').hidden=!pending||!state.rerollEligible;
@@ -298,7 +298,7 @@ function renderTestDraw(){
   $('testReroll').disabled=!available.length;
   $('testConfirm').hidden=confirmed;
   $('testReveal').hidden=!confirmed;
-  $('testSeal').textContent=number?`密令 ${formatDraw(number)} · ${confirmed?'已確認':'暫定編號'}${formatStars(stars)}`:'';
+  $('testSeal').textContent=number?`密令 ${formatDraw(number)}${formatStars(stars)}`:'';
   $('testDrawNote').textContent=confirmed?'已確認編號。接下來可模擬選中這份禮物並解封。':
     available.length?'任務內容保持封存，確認編號後再貼到禮物上。':'這是最後一個號碼，請確認你的密令編號。';
 }
