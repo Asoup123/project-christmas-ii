@@ -75,7 +75,7 @@ function render(fillForms=false){
   const fourthAccepted=window.Prologue?.hasFourthInstruction?.(user.$id)??true;
   $('replayChapterFour').hidden=!state.choice;
   $('locked').hidden=!state.choice||!fourthAccepted;
-  if(state.choice&&fourthAccepted){$('missionNumber').textContent=`密令 ${state.choice.number} / 行動內容`;const mission=splitMission(state.choice.content);$('missionTitle').textContent=mission.title;$('missionTitle').hidden=!mission.title;$('missionContent').textContent=mission.content;$('lockedGift').replaceChildren(card(state.gifts.find(g=>g.id===state.choice.giftId)));}
+  if(state.choice&&fourthAccepted){$('missionNumber').textContent=`密令 ${formatDraw(state.choice.number)}${formatStars(state.choice.stars)} / 行動內容`;const mission=splitMission(state.choice.content);$('missionTitle').textContent=mission.title;$('missionTitle').hidden=!mission.title;$('missionContent').textContent=mission.content;$('lockedGift').replaceChildren(card(state.gifts.find(g=>g.id===state.choice.giftId)));}
   if(!state.choice||!fourthAccepted){$('missionTitle').hidden=true;$('missionTitle').textContent='';$('missionNumber').textContent='';$('missionContent').textContent='';$('lockedGift').replaceChildren();}
   $('adminTab').hidden=!state.isAdmin;
   window.Prologue?.update(user,state,()=>render(false));
@@ -255,10 +255,19 @@ let simulation=null;
 function readTestMission(number){
   return {title:$(`taskTitle${number}`).value.trim(),content:$(`task${number}`).value.trim()};
 }
-function showTestMission(number,mission=readTestMission(number)){
+function previewStars(number){
+  return state.admin.tasks.find(task=>task.number===number)?.stars??numberStars(number);
+}
+function numberStars(number){
+  return state.admin.numberStars?.[number-1]??testStars[number-1];
+}
+function selectedTestReservation(){
+  return simulation.reservedByOwner.get($('testRole').value);
+}
+function showTestMission(number,mission=readTestMission(number),stars=previewStars(number)){
   if(!state?.isAdmin)return;
   $('testSealed').hidden=true;
-  $('testNumber').textContent=`密令 ${formatDraw(number)} / 行動內容`;
+  $('testNumber').textContent=`密令 ${formatDraw(number)}${formatStars(stars)} / 行動內容`;
   $('testTitle').textContent=mission.title;
   $('testTitle').hidden=!mission.title;
   $('testContent').textContent=mission.content;
@@ -266,12 +275,16 @@ function showTestMission(number,mission=readTestMission(number)){
   $('testResult').hidden=false;
 }
 function startTestDraw(){
-  const missions=testNumbers.map((number,index)=>({...readTestMission(number),stars:testStars[index]}));
+  const missions=testNumbers.map(number=>({...readTestMission(number),stars:previewStars(number)}));
   const reserved=state.admin.members.filter(member=>member.reserved&&member.giftId);
   const complete=missions.every(mission=>mission.title&&mission.content);
-  simulation={missions,reserved,occupied:new Set(),number:null,confirmed:false};
-  $('testRole').replaceChildren(new Option('一般特務',''),...reserved.map(member=>
-    new Option(`${member.label||member.id} · 指定首抽 ${formatDraw(member.reserved)}`,member.reserved)));
+  const reservedByOwner=new Map(reserved.map(member=>[member.id,member.reserved]));
+  simulation={missions,reserved,reservedByOwner,occupied:new Set(),number:null,confirmed:false,confirmedStars:null};
+  const options=state.admin.members.map(member=>{
+    const name=member.label||member.id;
+    return new Option(member.reserved?`${name} · 指定首抽 ${formatDraw(member.reserved)}`:name,member.id);
+  });
+  $('testRole').replaceChildren(new Option('一般特務',''),...options);
   $('testDrawControls').hidden=!complete;
   $('testSelectLabel').hidden=true;
   $('testAgain').hidden=false;
@@ -284,11 +297,13 @@ function testAvailable(){
   const reserved=new Set(simulation.reserved.map(member=>member.reserved));
   return testNumbers.filter(number=>number!==simulation.number&&!reserved.has(number)&&!simulation.occupied.has(number));
 }
+function simulatedDrawStars(number){
+  return selectedTestReservation()?numberStars(number):simulation.missions[number-1].stars;
+}
 function renderTestDraw(){
-  const {number,confirmed,missions}=simulation;
+  const {number,confirmed}=simulation;
   const available=testAvailable();
-  const assigned=Number($('testRole').value);
-  const stars=number?(assigned?testStars[number-1]:missions[number-1].stars):null;
+  const stars=number?(simulation.confirmedStars??simulatedDrawStars(number)):null;
   $('testRole').disabled=!!number;
   $('testDraw').hidden=!!number;
   $('testPool').textContent=confirmed?'':`可重抽空號：${available.length}`;
@@ -305,7 +320,7 @@ function renderTestDraw(){
 function drawTestNumber(){
   if(!simulation||simulation.confirmed)return;
   const previous=simulation.number;
-  const assigned=Number($('testRole').value);
+  const assigned=selectedTestReservation();
   const available=!previous&&assigned?[assigned]:testAvailable();
   if(!available.length)return;
   const number=available[Math.floor(Math.random()*available.length)];
@@ -341,14 +356,16 @@ $('testFill').addEventListener('click',()=>{
   renderTestDraw();
 });
 $('testConfirm').addEventListener('click',()=>{
-  if(!simulation?.number)return;
+  if(!simulation?.number||simulation.confirmed)return;
+  simulation.confirmedStars=simulatedDrawStars(simulation.number);
   simulation.confirmed=true;
   renderTestDraw();
 });
 $('testReveal').addEventListener('click',()=>{
   if(!simulation?.confirmed)return;
   $('testDrawControls').hidden=true;
-  showTestMission(simulation.number,simulation.missions[simulation.number-1]);
+  const {number,missions}=simulation;
+  showTestMission(number,missions[number-1],simulation.confirmedStars);
 });
 $('testAgain').addEventListener('click',startTestDraw);
 $('testClose').addEventListener('click',()=>$('missionTest').close());
