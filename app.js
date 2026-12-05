@@ -58,7 +58,7 @@ function render(fillForms=false){
   ['step1','step2','step3'].forEach((id,i)=>{const visibleStage=stage===1&&!secondAccepted?0:stage===2&&!thirdAccepted?1:stage;$(id).hidden=i>visibleStage;$(id).classList.toggle('active',i===visibleStage);});
   $('ownPreview').replaceChildren();if(state.ownGift)$('ownPreview').append(image(state.ownGift,'ownImage'));
   for(const input of $('giftForm').elements)input.disabled=!prepare;
-  $('giftNote').textContent=prepare?'抽取開放前可修訂情報。按下提交才會儲存，目前僅本人與指揮官可查閱。':'密令抽取已開放，禮物情報已封存，不能再修改。';
+  $('giftNote').textContent=prepare?'完成上方資料填寫後，請按「提交」儲存。':'密令抽取已開放，禮物情報已封存，不能再修改。';
   if(fillForms&&state.ownGift)state.ownGift.hints.forEach((h,i)=>$(`hint${i+1}`).value=h);
   const pending=phase==='drawing'&&!!state.draw&&!confirmed;
   $('drawStatus').textContent=state.draw?`密令 ${formatDraw(state.draw)} · ${confirmed?'已確認':'暫定編號'}${formatStars(state.drawStars)}`:'密令尚未配發';
@@ -247,47 +247,112 @@ async function init(){
 }
 init();
 
-// Preview is deliberately local-only: no API calls, storage writes or game state changes.
-let testMissionNumber=null;
+// Simulations operate on a private copy of the editor and never call the API.
+const testStars=[2,4,3,3,5,4,5,3,1,4,2,3];
+const testNumbers=Array.from({length:12},(_,i)=>i+1);
+let simulation=null;
+
 function readTestMission(number){
   return {title:$(`taskTitle${number}`).value.trim(),content:$(`task${number}`).value.trim()};
 }
-function showTestMission(number){
+function showTestMission(number,mission=readTestMission(number)){
   if(!state?.isAdmin)return;
-  const mission=readTestMission(number);
   $('testSealed').hidden=true;
-  $('testNumber').textContent=`密令 ${number} / 行動內容`;
+  $('testNumber').textContent=`密令 ${formatDraw(number)} / 行動內容`;
   $('testTitle').textContent=mission.title;
   $('testTitle').hidden=!mission.title;
   $('testContent').textContent=mission.content;
   $('testError').textContent=(!mission.title||!mission.content)?'此密令尚未填寫完整。':'';
   $('testResult').hidden=false;
 }
-function randomTestMission(){
-  if(!state?.isAdmin)return;
-  const available=Array.from({length:12},(_,i)=>i+1).filter(n=>{const m=readTestMission(n);return m.title&&m.content;});
+function startTestDraw(){
+  const missions=testNumbers.map((number,index)=>({...readTestMission(number),stars:testStars[index]}));
+  const reserved=state.admin.members.filter(member=>member.reserved&&member.giftId);
+  const complete=missions.every(mission=>mission.title&&mission.content);
+  simulation={missions,reserved,occupied:new Set(),number:null,confirmed:false};
+  $('testRole').replaceChildren(new Option('一般特務',''),...reserved.map(member=>
+    new Option(`${member.label||member.id} · 指定首抽 ${formatDraw(member.reserved)}`,member.reserved)));
+  $('testDrawControls').hidden=!complete;
   $('testSelectLabel').hidden=true;
-  $('testResult').hidden=true;
+  $('testAgain').hidden=false;
   $('testSealed').hidden=true;
-  testMissionNumber=null;
-  $('testError').textContent='';
-  if(!available.length){$('testError').textContent='請先填寫至少一道完整密令，無須儲存。';return;}
-  testMissionNumber=available[Math.floor(Math.random()*available.length)];
-  $('testSeal').textContent=`任務 ${testMissionNumber} · 密令封存中`;
-  $('testSealed').hidden=false;
+  $('testResult').hidden=true;
+  $('testError').textContent=complete?'':'請先填完 12 道密令的標題與內容，再開始模擬。無須儲存。';
+  renderTestDraw();
+}
+function testAvailable(){
+  const reserved=new Set(simulation.reserved.map(member=>member.reserved));
+  return testNumbers.filter(number=>number!==simulation.number&&!reserved.has(number)&&!simulation.occupied.has(number));
+}
+function renderTestDraw(){
+  const {number,confirmed,missions}=simulation;
+  const available=testAvailable();
+  const assigned=Number($('testRole').value);
+  const stars=number?(assigned?testStars[number-1]:missions[number-1].stars):null;
+  $('testRole').disabled=!!number;
+  $('testDraw').hidden=!!number;
+  $('testPool').textContent=confirmed?'':`可重抽空號：${available.length}`;
+  $('testFill').hidden=!number||confirmed||!available.length;
+  $('testSealed').hidden=!number;
+  $('testReroll').hidden=confirmed;
+  $('testReroll').disabled=!available.length;
+  $('testConfirm').hidden=confirmed;
+  $('testReveal').hidden=!confirmed;
+  $('testSeal').textContent=number?`密令 ${formatDraw(number)} · ${confirmed?'已確認':'暫定編號'}${formatStars(stars)}`:'';
+  $('testDrawNote').textContent=confirmed?'已確認編號。接下來可模擬選中這份禮物並解封。':
+    available.length?'任務內容保持封存，確認編號後再貼到禮物上。':'這是最後一個號碼，請確認你的密令編號。';
+}
+function drawTestNumber(){
+  if(!simulation||simulation.confirmed)return;
+  const previous=simulation.number;
+  const assigned=Number($('testRole').value);
+  const available=!previous&&assigned?[assigned]:testAvailable();
+  if(!available.length)return;
+  const number=available[Math.floor(Math.random()*available.length)];
+  if(previous&&assigned){
+    const missions=simulation.missions;
+    [missions[previous-1],missions[number-1]]=[missions[number-1],missions[previous-1]];
+    const reservation=simulation.reserved.find(member=>member.reserved===assigned);
+    simulation.reserved=simulation.reserved.filter(member=>member!==reservation);
+  }
+  simulation.number=number;
+  renderTestDraw();
 }
 function openMissionTest(random){
   if(!state?.isAdmin||$('adminView').hidden)return;
-  const select=$('testSelect');
-  select.replaceChildren(...Array.from({length:12},(_,i)=>{const opt=node('option',`密令 ${String(i+1).padStart(2,'0')}`);opt.value=String(i+1);return opt;}));
-  $('testSelectLabel').hidden=random;
-  if(random)randomTestMission();else showTestMission(1);
+  $('testDrawControls').hidden=true;
+  $('testAgain').hidden=true;
+  if(random)startTestDraw();
+  else{
+    $('testSelect').replaceChildren(...testNumbers.map(number=>new Option(`密令 ${formatDraw(number)}`,number)));
+    $('testSelectLabel').hidden=false;
+    showTestMission(1);
+  }
   $('missionTest').showModal();
 }
 $('previewMission').addEventListener('click',()=>openMissionTest(false));
 $('randomMission').addEventListener('click',()=>openMissionTest(true));
 $('testSelect').addEventListener('change',()=>showTestMission(Number($('testSelect').value)));
-$('testReveal').addEventListener('click',()=>{if(testMissionNumber!==null)showTestMission(testMissionNumber);});
-$('testAgain').addEventListener('click',randomTestMission);
+$('testDraw').addEventListener('click',drawTestNumber);
+$('testReroll').addEventListener('click',drawTestNumber);
+$('testRole').addEventListener('change',renderTestDraw);
+$('testFill').addEventListener('click',()=>{
+  for(const number of testAvailable())simulation.occupied.add(number);
+  renderTestDraw();
+});
+$('testConfirm').addEventListener('click',()=>{
+  if(!simulation?.number)return;
+  simulation.confirmed=true;
+  renderTestDraw();
+});
+$('testReveal').addEventListener('click',()=>{
+  if(!simulation?.confirmed)return;
+  $('testDrawControls').hidden=true;
+  showTestMission(simulation.number,simulation.missions[simulation.number-1]);
+});
+$('testAgain').addEventListener('click',startTestDraw);
 $('testClose').addEventListener('click',()=>$('missionTest').close());
-$('missionTest').addEventListener('close',()=>{testMissionNumber=null;for(const id of ['testTitle','testContent','testNumber','testSeal','testError'])$(id).textContent='';$('testResult').hidden=true;$('testSealed').hidden=true;});
+$('missionTest').addEventListener('close',()=>{
+  simulation=null;
+  for(const id of ['testTitle','testContent','testNumber','testSeal','testError'])$(id).textContent='';
+});
